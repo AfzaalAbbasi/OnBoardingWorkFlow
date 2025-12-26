@@ -1,0 +1,39 @@
+spring:
+  application:
+    name: onboarding
+    flyway:
+      baseline-on-migrate: true
+      baseline-version: 1
+
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/wallet_db
+    username: postgres
+    password: 1234
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+camunda:
+  client:
+    zeebe:
+      grpc-address: http://localhost:26500
+      rest-address: http://localhost:8080
+      deployment:
+        resources: classpath*:/bpmn/**/*.bpmn
+
+server:
+  port: 8080
+
+wallet:
+  otp:
+    expiry-minutes: 5
+    max-retry-attempts: 3
+  kyc:
+    provider-url: https://api.kyc-provider.com

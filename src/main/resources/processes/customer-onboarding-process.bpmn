@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                   xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                   xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                   xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                   xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   id="Definitions_1"
+                   targetNamespace="http://bpmn.io/schema/bpmn"
+                   exporter="Camunda Modeler"
+                   exporterVersion="5.20.0">
+
+  <bpmn:process id="customer-onboarding-process" name="Digital Wallet Customer Onboarding" isExecutable="true">
+
+    <!-- Start Event -->
+    <bpmn:startEvent id="StartEvent_1" name="Customer Registration Started">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Task_ValidateBasicInfo"/>
+
+    <!-- Service Task: Validate Basic Information -->
+    <bpmn:serviceTask id="Task_ValidateBasicInfo" name="Validate Basic Information">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="validate-basic-info" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_ValidateBasicInfo" targetRef="Gateway_BasicInfoValid"/>
+
+    <!-- Gateway: Is Basic Info Valid? -->
+    <bpmn:exclusiveGateway id="Gateway_BasicInfoValid" name="Basic Info Valid?">
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_Valid</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Invalid</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:sequenceFlow id="Flow_Valid" name="Yes" sourceRef="Gateway_BasicInfoValid" targetRef="Task_SendOTP">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=basicInfoValid = true</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <bpmn:sequenceFlow id="Flow_Invalid" name="No" sourceRef="Gateway_BasicInfoValid" targetRef="Event_RegistrationFailed">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=basicInfoValid = false</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <!-- Service Task: Send OTP -->
+    <bpmn:serviceTask id="Task_SendOTP" name="Send OTP for Verification">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="send-otp" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_Valid</bpmn:incoming>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_SendOTP" targetRef="Task_VerifyOTP"/>
+
+    <!-- User Task: Verify OTP -->
+    <bpmn:userTask id="Task_VerifyOTP" name="Verify OTP">
+      <bpmn:extensionElements>
+        <zeebe:assignmentDefinition assignee="=customerId" />
+        <zeebe:ioMapping>
+          <zeebe:input source="=customerId" target="assignee" />
+          <zeebe:input source="=email" target="email" />
+          <zeebe:input source="=phoneNumber" target="phoneNumber" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_3</bpmn:incoming>
+      <bpmn:incoming>Flow_CanRetry</bpmn:incoming>
+      <bpmn:outgoing>Flow_4</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Task_VerifyOTP" targetRef="Task_ValidateOTP"/>
+
+    <!-- Service Task: Validate OTP -->
+    <bpmn:serviceTask id="Task_ValidateOTP" name="Validate OTP">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="validate-otp" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_4</bpmn:incoming>
+      <bpmn:outgoing>Flow_5</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_ValidateOTP" targetRef="Gateway_OTPValid"/>
+
+    <!-- Gateway: Is OTP Valid? -->
+    <bpmn:exclusiveGateway id="Gateway_OTPValid" name="OTP Valid?">
+      <bpmn:incoming>Flow_5</bpmn:incoming>
+      <bpmn:outgoing>Flow_OTPValid</bpmn:outgoing>
+      <bpmn:outgoing>Flow_OTPInvalid</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:sequenceFlow id="Flow_OTPValid" name="Yes" sourceRef="Gateway_OTPValid" targetRef="Task_KYCVerification">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=otpValid = true</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <bpmn:sequenceFlow id="Flow_OTPInvalid" name="No" sourceRef="Gateway_OTPValid" targetRef="Gateway_RetryAttempts">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=otpValid = false</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <!-- Gateway: Check Retry Attempts -->
+    <bpmn:exclusiveGateway id="Gateway_RetryAttempts" name="Retry Attempts Left?">
+      <bpmn:incoming>Flow_OTPInvalid</bpmn:incoming>
+      <bpmn:outgoing>Flow_CanRetry</bpmn:outgoing>
+      <bpmn:outgoing>Flow_MaxAttemptsReached</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:sequenceFlow id="Flow_CanRetry" name="Yes" sourceRef="Gateway_RetryAttempts" targetRef="Task_VerifyOTP">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=otpRetryCount &lt; 3</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <bpmn:sequenceFlow id="Flow_MaxAttemptsReached" name="No" sourceRef="Gateway_RetryAttempts" targetRef="Event_RegistrationFailed">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=otpRetryCount &gt;= 3</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <!-- Service Task: KYC Verification -->
+    <bpmn:serviceTask id="Task_KYCVerification" name="KYC Verification">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="kyc-verification" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_OTPValid</bpmn:incoming>
+      <bpmn:outgoing>Flow_6</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_KYCVerification" targetRef="Gateway_KYCStatus"/>
+
+    <!-- Gateway: KYC Status -->
+    <bpmn:exclusiveGateway id="Gateway_KYCStatus" name="KYC Status?">
+      <bpmn:incoming>Flow_6</bpmn:incoming>
+      <bpmn:outgoing>Flow_KYCApproved</bpmn:outgoing>
+      <bpmn:outgoing>Flow_KYCPending</bpmn:outgoing>
+      <bpmn:outgoing>Flow_KYCRejected</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:sequenceFlow id="Flow_KYCApproved" name="Approved" sourceRef="Gateway_KYCStatus" targetRef="Task_CreateWallet">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=kycStatus = "APPROVED"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <bpmn:sequenceFlow id="Flow_KYCPending" name="Pending" sourceRef="Gateway_KYCStatus" targetRef="Task_ManualReview">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=kycStatus = "PENDING"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <bpmn:sequenceFlow id="Flow_KYCRejected" name="Rejected" sourceRef="Gateway_KYCStatus" targetRef="Event_RegistrationFailed">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=kycStatus = "REJECTED"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <!-- User Task: Manual Review -->
+    <bpmn:userTask id="Task_ManualReview" name="Manual KYC Review">
+      <bpmn:extensionElements>
+        <zeebe:assignmentDefinition candidateGroups="kyc-reviewers" />
+        <zeebe:ioMapping>
+          <zeebe:input source="=customerId" target="customerId" />
+          <zeebe:input source="=firstName" target="firstName" />
+          <zeebe:input source="=lastName" target="lastName" />
+          <zeebe:input source="=nationalId" target="nationalId" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_KYCPending</bpmn:incoming>
+      <bpmn:outgoing>Flow_7</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="Task_ManualReview" targetRef="Gateway_ReviewDecision"/>
+
+    <!-- Gateway: Review Decision -->
+    <bpmn:exclusiveGateway id="Gateway_ReviewDecision" name="Review Decision?">
+      <bpmn:incoming>Flow_7</bpmn:incoming>
+      <bpmn:outgoing>Flow_ReviewApproved</bpmn:outgoing>
+      <bpmn:outgoing>Flow_ReviewRejected</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:sequenceFlow id="Flow_ReviewApproved" name="Approved" sourceRef="Gateway_ReviewDecision" targetRef="Task_CreateWallet">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=reviewDecision = "APPROVED"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <bpmn:sequenceFlow id="Flow_ReviewRejected" name="Rejected" sourceRef="Gateway_ReviewDecision" targetRef="Event_RegistrationFailed">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=reviewDecision = "REJECTED"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <!-- Service Task: Create Wallet Account -->
+    <bpmn:serviceTask id="Task_CreateWallet" name="Create Wallet Account">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="create-wallet" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_KYCApproved</bpmn:incoming>
+      <bpmn:incoming>Flow_ReviewApproved</bpmn:incoming>
+      <bpmn:outgoing>Flow_8</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_8" sourceRef="Task_CreateWallet" targetRef="Task_SetupPin"/>
+
+    <!-- User Task: Setup PIN -->
+    <bpmn:userTask id="Task_SetupPin" name="Setup Wallet PIN">
+      <bpmn:extensionElements>
+        <zeebe:assignmentDefinition assignee="=customerId" />
+        <zeebe:ioMapping>
+          <zeebe:input source="=customerId" target="customerId" />
+          <zeebe:input source="=walletNumber" target="walletNumber" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_8</bpmn:incoming>
+      <bpmn:outgoing>Flow_9</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:sequenceFlow id="Flow_9" sourceRef="Task_SetupPin" targetRef="Task_SendWelcomeEmail"/>
+
+    <!-- Service Task: Send Welcome Email -->
+    <bpmn:serviceTask id="Task_SendWelcomeEmail" name="Send Welcome Email &amp; Notification">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="send-welcome-email" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_9</bpmn:incoming>
+      <bpmn:outgoing>Flow_10</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_10" sourceRef="Task_SendWelcomeEmail" targetRef="Task_ActivateAccount"/>
+
+    <!-- Service Task: Activate Account -->
+    <bpmn:serviceTask id="Task_ActivateAccount" name="Activate Account">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="activate-account" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_10</bpmn:incoming>
+      <bpmn:outgoing>Flow_11</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_11" sourceRef="Task_ActivateAccount" targetRef="Event_OnboardingComplete"/>
+
+    <!-- End Events -->
+    <bpmn:endEvent id="Event_OnboardingComplete" name="Onboarding Complete">
+      <bpmn:incoming>Flow_11</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:endEvent id="Event_RegistrationFailed" name="Registration Failed">
+      <bpmn:incoming>Flow_Invalid</bpmn:incoming>
+      <bpmn:incoming>Flow_MaxAttemptsReached</bpmn:incoming>
+      <bpmn:incoming>Flow_KYCRejected</bpmn:incoming>
+      <bpmn:incoming>Flow_ReviewRejected</bpmn:incoming>
+    </bpmn:endEvent>
+
+  </bpmn:process>
+
+  <!-- BPMN Diagram (Visual Layout) -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="customer-onboarding-process">
+      <bpmndi:BPMNShape id="StartEvent_1_di" bpmnElement="StartEvent_1">
+        <dc:Bounds x="179" y="159" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="163" y="202" width="68" height="40" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+
+</bpmn:definitions>
